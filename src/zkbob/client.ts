@@ -64,7 +64,7 @@ export class ZkBobWrapper {
     const depositSchemeMap: Record<string, any> = {
       approve: DepositType.Approve,
       saltedPermit: DepositType.SaltedPermit,
-      permit2: DepositType.Permit2,
+      permit2: DepositType.PermitV2,
     };
 
     const clientConfig = {

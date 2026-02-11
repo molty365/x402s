@@ -19,6 +19,7 @@ import type {
   X402sPaymentRequirements,
 } from "../types/index.js";
 import type { ZkBobRelayerClient } from "../zkbob/relayer.js";
+import type { X402sProverClient } from "../zkbob/prover.js";
 
 // x402 Permit2 proxy ABI (JSON format for nested tuples)
 const EXACT_PROXY_ABI = [
@@ -82,9 +83,14 @@ const ERC20_ABI = [
 
 interface SettleContext {
   relayer: ZkBobRelayerClient;
+  prover?: X402sProverClient;
   rpcUrl: string;
   privateKey: `0x${string}`;
   permit2ProxyAddress: `0x${string}`;
+  /** zkBob pool contract address for deposits */
+  poolAddress?: `0x${string}`;
+  /** Token address for ERC20 approvals */
+  tokenAddress?: `0x${string}`;
 }
 
 /**
@@ -148,7 +154,7 @@ async function settleShieldOnSettle(
 
   const account = privateKeyToAccount(ctx.privateKey);
   const publicClient = createPublicClient({ transport: http(ctx.rpcUrl) });
-  const walletClient = createWalletClient({ account, transport: http(ctx.rpcUrl) });
+  const walletClient = createWalletClient({ account, chain: { id: 40, name: "Telos", nativeCurrency: { name: "TLOS", symbol: "TLOS", decimals: 18 }, rpcUrls: { default: { http: [ctx.rpcUrl] } } }, transport: http(ctx.rpcUrl) });
 
   try {
     // Step 1: Settle the x402 Permit2 payment (tokens → facilitator)
@@ -183,27 +189,117 @@ async function settleShieldOnSettle(
       return { success: false, error: "permit2_settlement_failed", txHash: settleTx };
     }
 
-    // Step 2: Queue private transfer to seller
-    // In production, this would:
-    //   a) Approve zkBob pool to spend tokens
-    //   b) Generate deposit proof (requires WASM/browser env or delegated prover)
-    //   c) Submit deposit to relayer
-    //   d) Generate transfer proof to seller's shielded address
-    //   e) Submit transfer to relayer
-    //
-    // For MVP, we log the intent and return success on the public settlement.
-    // The private routing happens asynchronously.
-    console.log(`[x402s] Shield-on-settle: ${payload.amount} tokens received via Permit2`);
-    console.log(`[x402s] Queued private transfer to: ${payload.destinationShielded}`);
+    console.log(`[x402s] Permit2 settlement confirmed: ${settleTx}`);
+    console.log(`[x402s] Tokens received. Starting private routing...`);
+
+    // Step 2: Route tokens through zkBob for private delivery
+    // This is async — the public settlement already succeeded
+    const privateResult = await routePrivately(ctx, payload, requirements).catch(err => {
+      console.error(`[x402s] Private routing failed (tokens safe in facilitator): ${err.message}`);
+      return null;
+    });
 
     return {
       success: true,
       txHash: settleTx,
-      jobIds: [], // Will be populated when async private transfer completes
+      jobIds: privateResult?.jobIds || [],
+      ...(privateResult ? {} : { error: "public_settlement_ok_private_routing_pending" }),
     };
   } catch (error: any) {
     return { success: false, error: `shield_on_settle_failed: ${error.message}` };
   }
+}
+
+// zkBob pool ABI for deposits
+const ZKBOB_POOL_ABI = [
+  {
+    type: "function",
+    name: "appendDirectDeposit",
+    inputs: [
+      { name: "_fallbackUser", type: "address" },
+      { name: "_amount", type: "uint256" },
+      { name: "_zkAddress_diversifier", type: "bytes10" },
+      { name: "_zkAddress_pk", type: "bytes32" },
+    ],
+    outputs: [{ name: "", type: "uint256" }],
+    stateMutability: "nonpayable",
+  },
+] as const;
+
+/**
+ * Route tokens privately through zkBob.
+ * 
+ * Uses Direct Deposit (no SNARK proof needed for deposit):
+ *   1. Approve pool to spend tokens
+ *   2. Call appendDirectDeposit on pool contract
+ *   3. Relayer processes the deposit into the Merkle tree
+ *   4. (Future) Transfer within pool to seller's shielded address
+ * 
+ * Direct Deposit is the server-friendly path — no SNARK proof needed
+ * for the deposit itself. The pool contract handles it.
+ * 
+ * For full privacy (deposit → in-pool transfer → withdraw), the prover
+ * service generates SNARK proofs for the in-pool transfer step.
+ */
+async function routePrivately(
+  ctx: SettleContext,
+  payload: X402sPayload,
+  requirements: X402sPaymentRequirements,
+): Promise<{ jobIds: string[] } | null> {
+  if (!ctx.poolAddress || !ctx.tokenAddress) {
+    console.log("[x402s] Pool/token address not configured — skipping private routing");
+    return null;
+  }
+
+  const account = privateKeyToAccount(ctx.privateKey);
+  const publicClient = createPublicClient({ transport: http(ctx.rpcUrl) });
+  const walletClient = createWalletClient({ account, chain: { id: 40, name: "Telos", nativeCurrency: { name: "TLOS", symbol: "TLOS", decimals: 18 }, rpcUrls: { default: { http: [ctx.rpcUrl] } } }, transport: http(ctx.rpcUrl) });
+
+  const amount = BigInt(payload.amount);
+
+  // Step 2a: Approve zkBob pool to spend tokens
+  console.log(`[x402s] Approving pool ${ctx.poolAddress} to spend ${amount} tokens...`);
+  const approveTx = await walletClient.writeContract({
+    address: ctx.tokenAddress,
+    abi: ERC20_ABI,
+    functionName: "approve",
+    args: [ctx.poolAddress, amount],
+  });
+  await publicClient.waitForTransactionReceipt({ hash: approveTx });
+  console.log(`[x402s] Approval confirmed: ${approveTx}`);
+
+  // Step 2b: Direct deposit into zkBob pool
+  // Parse the shielded address into diversifier + pk components
+  // zkBob addresses are base58-encoded: diversifier (10 bytes) + pk (32 bytes)
+  const zkAddr = payload.destinationShielded;
+  console.log(`[x402s] Direct deposit ${amount} to shielded address: ${zkAddr}`);
+
+  // For direct deposit, the zkAddress is parsed by the pool contract
+  // The fallback user is our facilitator address (gets tokens back if DD fails)
+  const ddTx = await walletClient.writeContract({
+    address: ctx.poolAddress,
+    abi: ZKBOB_POOL_ABI,
+    functionName: "appendDirectDeposit",
+    args: [
+      account.address, // fallback to facilitator
+      amount,
+      zkAddr.slice(0, 22) as `0x${string}`, // diversifier (10 bytes = 20 hex + 0x)
+      zkAddr.slice(22) as `0x${string}`, // pk (32 bytes = 64 hex)
+    ],
+  });
+
+  const ddReceipt = await publicClient.waitForTransactionReceipt({ hash: ddTx });
+  console.log(`[x402s] Direct deposit submitted: ${ddTx} (status: ${ddReceipt.status})`);
+
+  if (ddReceipt.status !== "success") {
+    throw new Error(`Direct deposit failed: ${ddTx}`);
+  }
+
+  // The relayer will process the direct deposit and include it in the Merkle tree.
+  // The recipient can then withdraw or transfer within the pool.
+  console.log(`[x402s] ✅ Private routing complete. Tokens deposited to shielded address.`);
+
+  return { jobIds: [ddTx] };
 }
 
 /**

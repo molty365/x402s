@@ -48,3 +48,6 @@ export const TELOS_CHAIN_CONFIG = {
     rpcUrls: ["https://rpc.telos.net/evm"],
   },
 };
+
+/** Default prover service URL */
+export const DEFAULT_PROVER_URL = process.env.PROVER_URL || "http://localhost:4021";
