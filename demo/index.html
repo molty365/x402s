@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>x402s Demo — Private Pay-to-Read</title>
+  <style>
+    :root {
+      --cyan: #00F2FE;
+      --blue: #4FACFE;
+      --purple: #C471F5;
+      --dark: #0a0a0f;
+      --card: #13131a;
+      --border: #2a2a3a;
+      --text: #e0e0e0;
+      --muted: #888;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--dark);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    /* Header */
+    .header {
+      padding: 20px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      font-size: 1.4rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .logo span { font-weight: 400; opacity: 0.7; }
+
+    .badge {
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 20px;
+      background: rgba(196, 113, 245, 0.15);
+      color: var(--purple);
+      border: 1px solid rgba(196, 113, 245, 0.3);
+    }
+
+    /* Main Content */
+    .container {
+      max-width: 720px;
+      margin: 60px auto;
+      padding: 0 20px;
+    }
+
+    .article-meta {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+      line-height: 1.3;
+      margin-bottom: 20px;
+      background: linear-gradient(135deg, #fff, #ccc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .subtitle {
+      font-size: 1.1rem;
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 30px;
+    }
+
+    /* Free preview */
+    .preview {
+      font-size: 1.05rem;
+      line-height: 1.8;
+      margin-bottom: 40px;
+    }
+
+    .preview p { margin-bottom: 16px; }
+
+    /* Paywall */
+    .paywall {
+      position: relative;
+      text-align: center;
+      padding: 60px 40px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      margin-bottom: 40px;
+    }
+
+    .paywall-blur {
+      position: relative;
+      height: 120px;
+      overflow: hidden;
+      margin-bottom: -60px;
+    }
+
+    .paywall-blur p {
+      font-size: 1.05rem;
+      line-height: 1.8;
+      color: var(--text);
+    }
+
+    .paywall-blur::after {
+      content: '';
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: 120px;
+      background: linear-gradient(transparent, var(--dark) 70%);
+    }
+
+    .paywall h2 {
+      font-size: 1.5rem;
+      margin-bottom: 12px;
+    }
+
+    .paywall .price {
+      font-size: 2rem;
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--cyan), var(--blue));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      margin-bottom: 8px;
+    }
+
+    .paywall .price-note {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-bottom: 24px;
+    }
+
+    /* Privacy toggle */
+    .privacy-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      font-size: 0.9rem;
+    }
+
+    .toggle-switch {
+      position: relative;
+      width: 48px;
+      height: 26px;
+      background: var(--border);
+      border-radius: 13px;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+
+    .toggle-switch.active {
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
+    }
+
+    .toggle-switch::after {
+      content: '';
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      background: white;
+      border-radius: 50%;
+      transition: transform 0.3s;
+    }
+
+    .toggle-switch.active::after {
+      transform: translateX(22px);
+    }
+
+    .privacy-label { color: var(--muted); }
+    .privacy-label.active { color: var(--cyan); font-weight: 600; }
+
+    /* Pay buttons */
+    .pay-btn {
+      display: inline-block;
+      padding: 14px 40px;
+      font-size: 1rem;
+      font-weight: 600;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.3s;
+      color: #000;
+      width: 100%;
+      max-width: 320px;
+    }
+
+    .pay-btn.public {
+      background: linear-gradient(135deg, var(--blue), var(--cyan));
+    }
+
+    .pay-btn.private {
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
+    }
+
+    .pay-btn:hover { transform: translateY(-2px); box-shadow: 0 8px 24px rgba(0, 242, 254, 0.2); }
+
+    .method-info {
+      margin-top: 16px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .method-info code {
+      background: rgba(255,255,255,0.08);
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.75rem;
+    }
+
+    /* Flow diagram */
+    .flow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      margin-top: 20px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+
+    .flow-step {
+      padding: 6px 12px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .flow-step.private-step {
+      border-color: rgba(196, 113, 245, 0.4);
+      background: rgba(196, 113, 245, 0.08);
+    }
+
+    .flow-arrow { color: var(--cyan); font-weight: bold; }
+
+    /* Status messages */
+    .status {
+      display: none;
+      padding: 20px;
+      border-radius: 12px;
+      margin-top: 20px;
+      font-size: 0.9rem;
+      line-height: 1.6;
+    }
+
+    .status.processing {
+      display: block;
+      background: rgba(79, 172, 254, 0.1);
+      border: 1px solid rgba(79, 172, 254, 0.3);
+      color: var(--blue);
+    }
+
+    .status.success {
+      display: block;
+      background: rgba(0, 242, 254, 0.1);
+      border: 1px solid rgba(0, 242, 254, 0.3);
+      color: var(--cyan);
+    }
+
+    .status.error {
+      display: block;
+      background: rgba(255, 80, 80, 0.1);
+      border: 1px solid rgba(255, 80, 80, 0.3);
+      color: #ff5050;
+    }
+
+    /* Unlocked content */
+    .full-article {
+      display: none;
+      font-size: 1.05rem;
+      line-height: 1.8;
+    }
+
+    .full-article.visible { display: block; }
+    .full-article p { margin-bottom: 16px; }
+
+    .unlocked-badge {
+      display: none;
+      padding: 8px 16px;
+      background: rgba(0, 242, 254, 0.1);
+      border: 1px solid rgba(0, 242, 254, 0.3);
+      border-radius: 8px;
+      color: var(--cyan);
+      font-size: 0.85rem;
+      margin-bottom: 24px;
+    }
+
+    .unlocked-badge.visible { display: inline-block; }
+
+    /* How it works */
+    .how-it-works {
+      margin-top: 60px;
+      padding: 40px;
+      background: var(--card);
+      border-radius: 16px;
+      border: 1px solid var(--border);
+    }
+
+    .how-it-works h2 {
+      font-size: 1.3rem;
+      margin-bottom: 24px;
+      background: linear-gradient(135deg, var(--cyan), var(--purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .step-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 20px;
+    }
+
+    .step {
+      padding: 20px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+
+    .step-num {
+      font-size: 0.75rem;
+      color: var(--cyan);
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+
+    .step h3 { font-size: 0.95rem; margin-bottom: 8px; }
+    .step p { font-size: 0.8rem; color: var(--muted); line-height: 1.5; }
+
+    /* Code block */
+    .code-section {
+      margin-top: 60px;
+    }
+
+    .code-section h2 {
+      font-size: 1.3rem;
+      margin-bottom: 16px;
+    }
+
+    pre {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      overflow-x: auto;
+      font-size: 0.85rem;
+      line-height: 1.6;
+    }
+
+    code { color: var(--cyan); }
+    .comment { color: #666; }
+    .string { color: #98c379; }
+    .keyword { color: var(--purple); }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--muted);
+      font-size: 0.8rem;
+      border-top: 1px solid var(--border);
+      margin-top: 80px;
+    }
+
+    .footer a {
+      color: var(--cyan);
+      text-decoration: none;
+    }
+
+    @media (max-width: 600px) {
+      h1 { font-size: 1.6rem; }
+      .header { padding: 16px 20px; }
+      .paywall { padding: 40px 20px; }
+      .how-it-works { padding: 24px; }
+    }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">x402<span>s</span></div>
+  <div class="badge">🔒 Private Payments Demo</div>
+</div>
+
+<div class="container">
+  <div class="article-meta">February 11, 2026 · 5 min read · by Telos Foundation</div>
+
+  <h1>The Future of Private Payments on the Web</h1>
+
+  <p class="subtitle">
+    How HTTP 402 + zero-knowledge proofs create a new paradigm for digital commerce
+    where payments are as private as browsing with HTTPS.
+  </p>
+
+  <!-- Free preview -->
+  <div class="preview">
+    <p>
+      The internet was built with a payment status code that nobody used. HTTP 402 — "Payment Required" —
+      has sat dormant in the spec since 1999, waiting for the right infrastructure to make it real.
+    </p>
+    <p>
+      In 2025, Coinbase brought it to life with the <strong>x402 protocol</strong>: a standard way for
+      servers to request payment and for clients to respond with crypto transactions. No accounts.
+      No subscriptions. Just pay and access.
+    </p>
+    <p>
+      But there was a gap. Every payment was public. On-chain. Traceable. You could see who paid
+      for what, when, and how much. For many use cases — journalism, research, health information —
+      that's a dealbreaker.
+    </p>
+  </div>
+
+  <!-- Blurred content + paywall -->
+  <div class="paywall-blur">
+    <p>
+      Enter x402s — the "s" stands for shielded, like HTTPS added encryption to HTTP. By combining
+      the x402 payment protocol with zkBob's zero-knowledge proof system on Telos, we've created
+      a way to make HTTP payments completely private. The server gets paid. The content unlocks.
+      But nobody — not the blockchain, not the facilitator, not anyone watching — can connect the
+      payment to the payer...
+    </p>
+  </div>
+
+  <div class="paywall" id="paywall">
+    <h2>Continue reading</h2>
+    <div class="price">0.01 USDC.e</div>
+    <div class="price-note">One-time payment on Telos · No account needed</div>
+
+    <div class="privacy-toggle">
+      <span class="privacy-label" id="public-label">Public (x402)</span>
+      <div class="toggle-switch active" id="privacy-toggle" onclick="togglePrivacy()"></div>
+      <span class="privacy-label active" id="private-label">Private (x402s) 🔒</span>
+    </div>
+
+    <button class="pay-btn private" id="pay-btn" onclick="handlePayment()">
+      Pay Privately with x402s
+    </button>
+
+    <div class="method-info" id="method-info">
+      <strong>Shield-on-Settle:</strong> You pay via standard Permit2. The facilitator
+      privately routes your payment through zkBob. No on-chain link between you and this article.
+    </div>
+
+    <div class="flow" id="flow-diagram">
+      <span class="flow-step">Your Wallet</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-step">Permit2</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-step private-step">🔒 zkBob Pool</span>
+      <span class="flow-arrow">→</span>
+      <span class="flow-step private-step">🔒 Seller</span>
+    </div>
+
+    <div class="status" id="status"></div>
+  </div>
+
+  <!-- Unlocked content (hidden by default) -->
+  <div class="unlocked-badge" id="unlocked-badge">
+    ✅ Article unlocked · Paid privately via x402s
+  </div>
+
+  <div class="full-article" id="full-article">
+    <p>
+      Enter <strong>x402s</strong> — the "s" stands for shielded, like HTTPS added encryption to HTTP. By combining
+      the x402 payment protocol with zkBob's zero-knowledge proof system on Telos, we've created
+      a way to make HTTP payments completely private.
+    </p>
+    <p>
+      The server gets paid. The content unlocks. But nobody — not the blockchain, not the facilitator,
+      not anyone watching — can connect the payment to the payer.
+    </p>
+    <h2 style="color: #fff; margin: 32px 0 16px;">How It Works</h2>
+    <p>
+      When you hit a paywall on an x402s-enabled site, two things happen behind the scenes:
+    </p>
+    <p>
+      <strong>1. The 402 Response:</strong> The server returns HTTP 402 with payment requirements — including
+      the option for private payment. Your wallet or browser extension sees this and prompts you.
+    </p>
+    <p>
+      <strong>2. The Private Payment:</strong> Instead of a standard on-chain transfer, your payment goes through
+      a facilitator service. The facilitator settles your payment via Permit2 (gasless for you), then routes the
+      tokens through a zkBob shielded pool using zero-knowledge proofs. The seller receives their payment, but
+      the on-chain trail is broken.
+    </p>
+    <p>
+      For users already in the zkBob pool, it's even simpler — a direct shielded transfer with no public
+      footprint at all.
+    </p>
+    <h2 style="color: #fff; margin: 32px 0 16px;">Why This Matters</h2>
+    <p>
+      Think about what you read online. Medical information. Political commentary. Financial research.
+      Legal advice. Every payment you make is a data point about who you are. Public blockchains
+      make this worse, not better — every transaction is permanently visible.
+    </p>
+    <p>
+      x402s breaks that link. It gives you the convenience of crypto micropayments with the privacy
+      you'd expect from cash. Pay for what you want to read without anyone building a profile of
+      your interests.
+    </p>
+    <h2 style="color: #fff; margin: 32px 0 16px;">Built on Telos</h2>
+    <p>
+      Telos was chosen for x402s because it already has the privacy infrastructure: zkBob pools
+      for USDC.e and TLOS, sub-second finality, near-zero gas fees, and full EVM compatibility.
+      The x402 Permit2 proxy contracts are deployed and operational.
+    </p>
+    <p>
+      This isn't a testnet experiment. The contracts are live on mainnet. The prover service generates
+      SNARK proofs server-side. The relayers process transactions. It works today.
+    </p>
+    <p style="color: var(--cyan); font-weight: 600; margin-top: 32px;">
+      Welcome to the era of private payments on the web. 🔒
+    </p>
+  </div>
+
+  <!-- How it works section -->
+  <div class="how-it-works">
+    <h2>How x402s Works</h2>
+    <div class="step-grid">
+      <div class="step">
+        <div class="step-num">01</div>
+        <h3>Request Content</h3>
+        <p>Client requests a protected resource. Server responds with HTTP 402 + payment requirements.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">02</div>
+        <h3>Choose Privacy</h3>
+        <p>User selects public (x402) or private (x402s) payment. Private uses zero-knowledge proofs.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">03</div>
+        <h3>Pay Seamlessly</h3>
+        <p>Wallet signs a Permit2 authorization. No gas needed — the facilitator handles settlement.</p>
+      </div>
+      <div class="step">
+        <div class="step-num">04</div>
+        <h3>Private Delivery</h3>
+        <p>Facilitator routes payment through zkBob shielded pool. On-chain link between payer and content is broken.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Code example -->
+  <div class="code-section">
+    <h2>For Developers</h2>
+    <p style="color: var(--muted); margin-bottom: 16px; font-size: 0.9rem;">
+      Add private payments to your API in 3 steps:
+    </p>
+    <pre><code><span class="comment">// 1. Return 402 with privacy-enabled requirements</span>
+app.get(<span class="string">'/premium-content'</span>, (req, res) => {
+  <span class="keyword">if</span> (!req.headers[<span class="string">'x-402-payment'</span>]) {
+    <span class="keyword">return</span> res.status(<span class="keyword">402</span>).json({
+      scheme: <span class="string">'exact'</span>,
+      network: <span class="string">'eip155:40'</span>,
+      asset: <span class="string">'USDC.e'</span>,
+      price: <span class="string">'0.01'</span>,
+      payTo: <span class="string">'0xYourAddress'</span>,
+      <span class="comment">// 🔒 Enable private payments</span>
+      privacyMethods: [<span class="string">'shielded-transfer'</span>, <span class="string">'shield-on-settle'</span>],
+      payToShielded: <span class="string">'zkbob_telos1abc...'</span>,
+      pool: <span class="string">'USDC.e-telos'</span>,
+      facilitator: <span class="string">'https://facilitator.x402s.io'</span>,
+    });
+  }
+  <span class="comment">// 2. Verify payment via facilitator</span>
+  <span class="comment">// 3. Serve content</span>
+  res.json({ content: <span class="string">'Your premium article...'</span> });
+});</code></pre>
+  </div>
+
+  <div class="footer">
+    <p>
+      <strong>x402s</strong> — Private payments for the open web<br>
+      <a href="https://github.com/molty365/x402s">GitHub</a> ·
+      <a href="https://github.com/molty365/x402s-prover">Prover</a> ·
+      Built on <a href="https://telos.net">Telos</a>
+    </p>
+  </div>
+</div>
+
+<script>
+  let isPrivate = true;
+
+  function togglePrivacy() {
+    isPrivate = !isPrivate;
+    const toggle = document.getElementById('privacy-toggle');
+    const publicLabel = document.getElementById('public-label');
+    const privateLabel = document.getElementById('private-label');
+    const btn = document.getElementById('pay-btn');
+    const info = document.getElementById('method-info');
+    const flow = document.getElementById('flow-diagram');
+
+    toggle.classList.toggle('active', isPrivate);
+    publicLabel.classList.toggle('active', !isPrivate);
+    privateLabel.classList.toggle('active', isPrivate);
+
+    if (isPrivate) {
+      btn.textContent = 'Pay Privately with x402s';
+      btn.className = 'pay-btn private';
+      info.innerHTML = '<strong>Shield-on-Settle:</strong> You pay via standard Permit2. The facilitator privately routes your payment through zkBob. No on-chain link between you and this article.';
+      flow.innerHTML = `
+        <span class="flow-step">Your Wallet</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step">Permit2</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step private-step">🔒 zkBob Pool</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step private-step">🔒 Seller</span>
+      `;
+    } else {
+      btn.textContent = 'Pay with x402';
+      btn.className = 'pay-btn public';
+      info.innerHTML = '<strong>Standard x402:</strong> Direct Permit2 payment on Telos EVM. Fast and cheap, but the transaction is publicly visible on-chain.';
+      flow.innerHTML = `
+        <span class="flow-step">Your Wallet</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step">Permit2</span>
+        <span class="flow-arrow">→</span>
+        <span class="flow-step">Seller (public)</span>
+      `;
+    }
+  }
+
+  async function handlePayment() {
+    const btn = document.getElementById('pay-btn');
+    const status = document.getElementById('status');
+
+    // Simulate payment flow (in production, this connects to wallet + facilitator)
+    btn.disabled = true;
+    btn.style.opacity = '0.6';
+    btn.textContent = 'Processing...';
+
+    status.className = 'status processing';
+    status.innerHTML = isPrivate
+      ? '🔄 <strong>Step 1/3:</strong> Signing Permit2 authorization...'
+      : '🔄 <strong>Step 1/2:</strong> Signing Permit2 authorization...';
+    status.style.display = 'block';
+
+    await sleep(1500);
+
+    if (isPrivate) {
+      status.innerHTML = '🔄 <strong>Step 2/3:</strong> Facilitator settling via Permit2...';
+      await sleep(2000);
+      status.innerHTML = '🔒 <strong>Step 3/3:</strong> Routing payment through zkBob shielded pool...';
+      await sleep(2500);
+    } else {
+      status.innerHTML = '🔄 <strong>Step 2/2:</strong> Settling Permit2 payment on Telos...';
+      await sleep(2000);
+    }
+
+    // Success
+    status.className = 'status success';
+    status.innerHTML = isPrivate
+      ? '✅ <strong>Payment complete!</strong> Your payment was privately routed through zkBob. No on-chain trace links you to this content.'
+      : '✅ <strong>Payment complete!</strong> Transaction settled on Telos EVM.';
+
+    // Unlock content
+    await sleep(1000);
+    document.getElementById('paywall').style.display = 'none';
+    document.querySelector('.paywall-blur').style.display = 'none';
+    document.getElementById('unlocked-badge').classList.add('visible');
+    document.getElementById('unlocked-badge').textContent = isPrivate
+      ? '✅ Article unlocked · Paid privately via x402s'
+      : '✅ Article unlocked · Paid via x402';
+    document.getElementById('full-article').classList.add('visible');
+  }
+
+  function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+</script>
+
+</body>
+</html>
