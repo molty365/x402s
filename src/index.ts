@@ -5,7 +5,7 @@
  */
 
 export { X402sFacilitator } from "./facilitator/index.js";
-export { ZkBobWrapper } from "./zkbob/client.js";
+export { ZkBobRelayerClient, RELAYERS } from "./zkbob/relayer.js";
 export { POOLS, TELOS_USDC_POOL, TELOS_TLOS_POOL } from "./zkbob/config.js";
 export type {
   X402sPayload,

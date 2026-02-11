@@ -1,7 +1,7 @@
 /**
  * x402s Verification Logic
  *
- * Verifies private payment payloads before settlement.
+ * Verifies private payment payloads using relayer API.
  */
 
 import type {
@@ -9,14 +9,14 @@ import type {
   X402sVerifyResponse,
   X402sPaymentRequirements,
 } from "../types/index.js";
-import type { ZkBobWrapper } from "../zkbob/client.js";
+import type { ZkBobRelayerClient } from "../zkbob/relayer.js";
 
 /**
  * Verify a shielded transfer payload.
- * Checks that the proof is valid and the transfer is within pool limits.
+ * The client generated a SNARK proof — we verify the relayer can accept it.
  */
 async function verifyShieldedTransfer(
-  zkbob: ZkBobWrapper,
+  relayer: ZkBobRelayerClient,
   payload: X402sPayload,
   requirements: X402sPaymentRequirements,
 ): Promise<X402sVerifyResponse> {
@@ -40,19 +40,25 @@ async function verifyShieldedTransfer(
     return { isValid: false, invalidReason: "insufficient_amount" };
   }
 
-  // Verify pool alias matches
+  // Verify pool matches
   if (payload.pool !== requirements.pool) {
     return { isValid: false, invalidReason: "pool_mismatch" };
   }
 
-  // Check pool limits
+  // Verify relayer is healthy and pool is active
   try {
-    const limits = await zkbob.getLimits();
-    if (payloadAmount > BigInt(limits.transfer.total)) {
-      return { isValid: false, invalidReason: "exceeds_pool_transfer_limit" };
+    const healthy = await relayer.isHealthy();
+    if (!healthy) {
+      return { isValid: false, invalidReason: "relayer_unreachable" };
+    }
+
+    const limits = await relayer.getLimits();
+    // Check pool hasn't hit its limit
+    if (BigInt(limits.deposit.poolLimit.available) === 0n) {
+      return { isValid: false, invalidReason: "pool_at_capacity" };
     }
   } catch {
-    // Non-fatal: pool limit check is advisory
+    // Non-fatal: relayer check is advisory
   }
 
   return { isValid: true, privacyMethod: "shielded-transfer" };
@@ -60,11 +66,10 @@ async function verifyShieldedTransfer(
 
 /**
  * Verify a shield-on-settle payload.
- * Checks the standard Permit2 authorization is valid,
- * then verifies the private routing can be completed.
+ * Standard Permit2 authorization + private routing.
  */
 async function verifyShieldOnSettle(
-  zkbob: ZkBobWrapper,
+  relayer: ZkBobRelayerClient,
   payload: X402sPayload,
   requirements: X402sPaymentRequirements,
 ): Promise<X402sVerifyResponse> {
@@ -78,47 +83,30 @@ async function verifyShieldOnSettle(
 
   const { permit2Authorization } = payload.permit2Payload;
 
-  // Verify network matches
+  // Verify network
   if (payload.network !== requirements.network) {
     return { isValid: false, invalidReason: "network_mismatch" };
   }
 
-  // Verify token matches
+  // Verify token
   if (permit2Authorization.permitted.token.toLowerCase() !== requirements.asset.toLowerCase()) {
     return { isValid: false, invalidReason: "token_mismatch" };
   }
 
   // Verify amount
-  const requiredAmount = BigInt(requirements.price);
-  const permittedAmount = BigInt(permit2Authorization.permitted.amount);
-  if (permittedAmount < requiredAmount) {
+  if (BigInt(permit2Authorization.permitted.amount) < BigInt(requirements.price)) {
     return { isValid: false, invalidReason: "insufficient_amount" };
   }
 
-  // Verify deadline hasn't passed
-  const now = Math.floor(Date.now() / 1000);
-  if (permit2Authorization.deadline < now) {
+  // Verify deadline
+  if (permit2Authorization.deadline < Math.floor(Date.now() / 1000)) {
     return { isValid: false, invalidReason: "expired_deadline" };
   }
 
-  // Check facilitator has enough shielded balance for immediate transfer
-  // (or can deposit + transfer within acceptable timeframe)
-  try {
-    const balance = await zkbob.getBalance();
-    const depositFee = await zkbob.getDepositFee();
-    const transferFee = await zkbob.getTransferFee();
-    const totalNeeded = requiredAmount + transferFee;
-
-    if (balance < totalNeeded) {
-      // Facilitator needs to deposit first — check if the deposit + transfer
-      // can happen within the deadline
-      const estimatedTime = 120; // ~2 minutes for deposit + transfer
-      if (permit2Authorization.deadline - now < estimatedTime) {
-        return { isValid: false, invalidReason: "deadline_too_tight_for_shield" };
-      }
-    }
-  } catch {
-    // Non-fatal: balance check is advisory
+  // Verify relayer is up
+  const healthy = await relayer.isHealthy();
+  if (!healthy) {
+    return { isValid: false, invalidReason: "relayer_unreachable" };
   }
 
   return { isValid: true, privacyMethod: "shield-on-settle" };
@@ -126,14 +114,12 @@ async function verifyShieldOnSettle(
 
 /**
  * Main verification entry point.
- * Routes to appropriate verification logic based on privacy method.
  */
 export async function verify(
-  zkbob: ZkBobWrapper,
+  relayer: ZkBobRelayerClient,
   payload: X402sPayload,
   requirements: X402sPaymentRequirements,
 ): Promise<X402sVerifyResponse> {
-  // Validate privacy method is accepted
   if (!requirements.privacyMethods.includes(payload.privacyMethod)) {
     return {
       isValid: false,
@@ -143,9 +129,9 @@ export async function verify(
 
   switch (payload.privacyMethod) {
     case "shielded-transfer":
-      return verifyShieldedTransfer(zkbob, payload, requirements);
+      return verifyShieldedTransfer(relayer, payload, requirements);
     case "shield-on-settle":
-      return verifyShieldOnSettle(zkbob, payload, requirements);
+      return verifyShieldOnSettle(relayer, payload, requirements);
     default:
       return { isValid: false, invalidReason: "unknown_privacy_method" };
   }

@@ -2,7 +2,6 @@
   "name": "x402s",
   "version": "0.1.0",
   "description": "Privacy-preserving HTTP 402 payments using zkBob shielded pools",
-  "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -12,10 +11,28 @@
     "test": "vitest"
   },
   "dependencies": {
-    "zkbob-client-js": "^6.0.0",
-    "viem": "^2.0.0",
+    "@graphql-mesh/cache-localforage": "^0.105.23",
+    "@graphql-mesh/cross-helpers": "^0.4.12",
+    "@graphql-mesh/graphql": "^0.104.24",
+    "@graphql-mesh/http": "^0.106.25",
+    "@graphql-mesh/merger-bare": "^0.105.24",
+    "@graphql-mesh/merger-stitching": "^0.105.24",
+    "@graphql-mesh/runtime": "^0.106.24",
+    "@graphql-mesh/store": "^0.104.24",
+    "@graphql-mesh/types": "^0.104.20",
+    "@graphql-mesh/utils": "^0.104.22",
+    "@graphql-tools/delegate": "^12.0.6",
+    "@graphql-typed-document-node/core": "^3.2.0",
+    "@whatwg-node/fetch": "^0.10.13",
+    "dotenv": "^16.0.0",
     "express": "^4.18.0",
-    "dotenv": "^16.0.0"
+    "fake-indexeddb": "^6.2.5",
+    "graphql": "^16.12.0",
+    "libzkbob-rs-wasm-web": "^1.7.0-beta5",
+    "libzkbob-rs-wasm-web-mt": "^1.7.0-beta5",
+    "viem": "^2.0.0",
+    "web-worker": "^1.5.0",
+    "zkbob-client-js": "^6.0.1"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

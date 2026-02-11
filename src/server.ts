@@ -9,6 +9,7 @@ import express from "express";
 import { config } from "dotenv";
 import { X402sFacilitator } from "./facilitator/index.js";
 import { POOLS } from "./zkbob/config.js";
+import { RELAYERS } from "./zkbob/relayer.js";
 import type { X402sPayload, X402sPaymentRequirements } from "./types/index.js";
 
 config(); // Load .env
